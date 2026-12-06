@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta id="metaDesc" name="description" content="مشاهدة أحدث الأفلام والمسلسلات أونلاين بجودة عالية على Youb Cima.">
+    <link id="canonicalLink" rel="canonical" href="https://youbcima.com/watch.html">
+    <meta id="ogTitle" property="og:title" content="مشاهدة العرض - Youb Cima">
+    <meta id="ogDesc" property="og:description" content="مشاهدة أحدث الأفلام والمسلسلات أونلاين بجودة عالية على Youb Cima.">
+    <meta id="ogImage" property="og:image" content="">
     <title>مشاهدة العرض - Youb Cima</title>
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-0Y9QGS547G"></script>
@@ -100,6 +104,30 @@
             flex-wrap: wrap;
             gap: 15px;
             margin-top: 20px;
+        }
+        .watch-details-flex {
+            display: flex;
+            gap: 18px;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            margin-top: 12px;
+        }
+        .current-poster-box {
+            width: 140px;
+            flex-shrink: 0;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid #2a2a2a;
+            background: #141414;
+        }
+        .current-poster-box img {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+        .watch-info-col {
+            flex: 1;
+            min-width: 240px;
         }
         .fav-action-btn {
             background: #222;
@@ -219,7 +247,7 @@
             </div>
         </div>
 
-        <!-- تفاصيل ووصف الفيلم مع زر المفضلة -->
+        <!-- تفاصيل ووصف الفيلم مع البوستر وزر المفضلة -->
         <div class="movie-description-section" style="margin-top: 20px;">
             <div class="title-fav-wrapper">
                 <h1 id="movieTitle" class="watch-title" style="margin: 0;" data-i18n="loading_title">جاري التحميل...</h1>
@@ -228,9 +256,15 @@
                 </button>
             </div>
 
-            <div class="meta-badges" id="metaBadges"></div>
-
-            <div id="movieDesc" class="watch-text"></div>
+            <div class="watch-details-flex">
+                <div class="current-poster-box" id="currentPosterBox" style="display: none;">
+                    <img id="currentPosterImg" src="" alt="">
+                </div>
+                <div class="watch-info-col">
+                    <div class="meta-badges" id="metaBadges"></div>
+                    <div id="movieDesc" class="watch-text"></div>
+                </div>
+            </div>
 
             <!-- أزرار المشاركة -->
             <div class="share-buttons">
@@ -271,6 +305,7 @@
 
     <!-- السكربت البرمجي -->
     <script>
+        const CANONICAL_BASE = 'https://youbcima.com';
         let currentMovieId = '';
         let currentMovieType = 'movie';
         let currentSeason = 1;
@@ -563,21 +598,23 @@
             populateSeasonEpisodeSelects();
         }
 
+        function syncCanonicalLink(idVal, typeVal) {
+            const canonicalEl = document.getElementById('canonicalLink') || document.querySelector('link[rel="canonical"]');
+            if (!canonicalEl || !idVal) return `${CANONICAL_BASE}/watch.html`;
+            const cleanType = typeVal || 'movie';
+            const canonicalUrl = `${CANONICAL_BASE}/watch.html?id=${encodeURIComponent(idVal)}&type=${encodeURIComponent(cleanType)}`;
+            canonicalEl.setAttribute('href', canonicalUrl);
+            return canonicalUrl;
+        }
+
         function updateJsonLdSchema(movie) {
             const safeTitle = movie.title || 'مشاهدة العرض';
             const cleanDesc = cleanShortDescription(movie.overview || '') || `مشاهدة ${safeTitle} بجودة عالية على Youb Cima.`;
             const isShort = isShortDramaEntry(movie);
-            const schemaType = isShort ? 'VideoObject' : (currentMovieType === 'tv' ? 'TVSeries' : 'Movie');
+            const resolvedType = isShort ? 'short' : (currentMovieType || movie.type || 'movie');
+            const schemaType = isShort ? 'VideoObject' : (resolvedType === 'tv' ? 'TVSeries' : 'Movie');
 
-            const canonicalUrl = `${window.location.origin}/watch.html?id=${encodeURIComponent(movie.id || currentMovieId)}&type=${encodeURIComponent(isShort ? 'short' : currentMovieType)}`;
-
-            let canonicalLink = document.querySelector('link[rel="canonical"]');
-            if (!canonicalLink) {
-                canonicalLink = document.createElement('link');
-                canonicalLink.setAttribute('rel', 'canonical');
-                document.head.appendChild(canonicalLink);
-            }
-            canonicalLink.setAttribute('href', canonicalUrl);
+            const canonicalUrl = syncCanonicalLink(movie.id || currentMovieId, resolvedType);
 
             const schemaData = {
                 "@context": "https://schema.org",
@@ -629,157 +666,26 @@
             const pageTitle = `مشاهدة ${safeTitle}${yearText} - Youb Cima`;
             document.title = pageTitle;
 
+            const rawOverview = isShortDramaEntry(movie)
+                ? cleanShortDescription(movie.overview || '')
+                : (movie.overview || '');
+            const combined = rawOverview ? `${pageTitle} - ${rawOverview}` : pageTitle;
+            const trimmedDesc = combined.slice(0, 160);
+
             const metaDesc = document.getElementById('metaDesc');
             if (metaDesc) {
-                const rawOverview = isShortDramaEntry(movie)
-                    ? cleanShortDescription(movie.overview || '')
-                    : (movie.overview || '');
-                const combined = rawOverview ? `${pageTitle} - ${rawOverview}` : pageTitle;
-                metaDesc.setAttribute('content', combined.slice(0, 160));
+                metaDesc.setAttribute('content', trimmedDesc);
             }
 
-            updateJsonLdSchema(movie);
-        }
+            const ogTitle = document.getElementById('ogTitle');
+            if (ogTitle) ogTitle.setAttribute('content', pageTitle);
 
-        function initWatchPage() {
-            let savedLang = localStorage.getItem('user_lang');
-            if (!savedLang) {
-                const phoneLang = navigator.language || navigator.userLanguage || 'ar';
-                if (phoneLang.startsWith('ar')) savedLang = 'ar-dz';
-                else if (phoneLang.startsWith('fr')) savedLang = 'fr';
-                else if (phoneLang.startsWith('es')) savedLang = 'es';
-                else savedLang = 'en';
-            }
-            if (typeof applyLanguage === 'function') {
-                applyLanguage(savedLang);
+            const ogDesc = document.getElementById('ogDesc');
+            if (ogDesc) ogDesc.setAttribute('content', trimmedDesc);
+
+            const ogImage = document.getElementById('ogImage');
+            if (ogImage && movie.poster && /^https?:\/\//i.test(movie.poster)) {
+                ogImage.setAttribute('content', movie.poster);
             }
 
-            const urlParams = new URLSearchParams(window.location.search);
-            currentMovieId = urlParams.get('id');
-            currentMovieType = urlParams.get('type') || 'movie';
-            const savedSeason = urlParams.get('s');
-            const savedEpisode = urlParams.get('e');
-
-            if (savedSeason) currentSeason = savedSeason;
-            if (savedEpisode) currentEpisode = savedEpisode;
-
-            if (currentMovieId) {
-                const seriesControls = document.getElementById('seriesControls');
-                const seasonSelect = document.getElementById('seasonSelect');
-                const episodeSelect = document.getElementById('episodeSelect');
-
-                if (currentMovieType === 'tv') {
-                    if (seriesControls) seriesControls.style.display = 'flex';
-                    populateSeasonEpisodeSelects();
-
-                    if (seasonSelect) {
-                        seasonSelect.onchange = (e) => {
-                            triggerWatchPopunder();
-                            currentSeason = e.target.value;
-                            updatePlayer();
-                        };
-                    }
-                    if (episodeSelect) {
-                        episodeSelect.onchange = (e) => {
-                            triggerWatchPopunder();
-                            currentEpisode = e.target.value;
-                            updatePlayer();
-                        };
-                    }
-                } else if (seriesControls) {
-                    seriesControls.style.display = 'none';
-                }
-
-                syncServersBarForMode(null);
-
-                fetch('movies.json', { cache: 'no-store' })
-                    .then(response => response.json())
-                    .then(movies => {
-                        const movie = movies.find(m => String(m.id) === String(currentMovieId));
-                        if (movie) {
-                            currentMovieData = movie;
-                            if (isShortDramaEntry(movie)) {
-                                currentMovieType = 'short';
-                                if (seriesControls) seriesControls.style.display = 'none';
-                            }
-                            syncServersBarForMode(movie);
-                            updatePageSeoMeta(movie);
-
-                            const lang = getActiveLang();
-                            const translations = (typeof siteTranslations !== 'undefined' && siteTranslations[lang]) ? siteTranslations[lang] : {};
-
-                            const titleEl = document.getElementById('movieTitle');
-                            const descEl = document.getElementById('movieDesc');
-                            if (titleEl) titleEl.textContent = movie.title || "بدون عنوان";
-                            if (descEl) {
-                                const descText = isShortDramaEntry(movie)
-                                    ? cleanShortDescription(movie.overview)
-                                    : movie.overview;
-                                descEl.textContent = descText || translations.no_overview || "لا يوجد وصف متوفر.";
-                            }
-
-                            const badgesContainer = document.getElementById('metaBadges');
-                            if (badgesContainer) {
-                                let badgesHTML = '';
-                                if (movie.section) badgesHTML += `<span class="meta-badge section-tag">${movie.section}</span>`;
-                                if (movie.year) badgesHTML += `<span class="meta-badge"><i class="fa-regular fa-calendar"></i> ${movie.year}</span>`;
-                                if (movie.rating) badgesHTML += `<span class="meta-badge"><i class="fa-solid fa-star" style="color:#f5c518;"></i> ${movie.rating}</span>`;
-                                badgesContainer.innerHTML = badgesHTML;
-                            }
-                            updateFavButtonsUI();
-                        }
-
-                        updatePlayer();
-
-                        const relatedContainer = document.getElementById('relatedContainer');
-                        if (relatedContainer) {
-                            relatedContainer.innerHTML = '';
-                            const lang = getActiveLang();
-
-                            movies.filter(m => String(m.id) !== String(currentMovieId)).forEach(m => {
-                                const card = document.createElement('div');
-                                card.className = 'movie-card';
-                                const badgeText = (m.type === 'tv')
-                                    ? (lang === 'fr' ? 'Série' : lang === 'en' ? 'Series' : 'مسلسل')
-                                    : 'HD';
-                                const favActive = isFavorite(m.id) ? 'active' : '';
-                                const safeMovieJson = JSON.stringify(m)
-                                    .replace(/&/g, '&amp;')
-                                    .replace(/"/g, '&quot;')
-                                    .replace(/'/g, '&#39;');
-
-                                card.innerHTML = `
-                                    <div class="poster-wrapper">
-                                        <button type="button" class="poster-fav-btn ${favActive}" onclick="event.stopPropagation(); toggleFavQuick(this, ${safeMovieJson})">
-                                            <i class="fa-solid fa-heart"></i>
-                                        </button>
-                                        <img src="${m.poster}" alt="${m.title}">
-                                        <span class="badge-hd">${badgeText}</span>
-                                    </div>
-                                    <div class="movie-title">${m.title}</div>
-                                `;
-                                card.onclick = () => {
-                                    window.location.href = `watch.html?id=${m.id}&type=${m.type || 'movie'}`;
-                                };
-                                relatedContainer.appendChild(card);
-                            });
-                        }
-                    })
-                    .catch(error => console.error("خطأ في تحميل تفاصيل الفيلم:", error));
-            }
-        }
-
-        if (document.readyState === "loading") {
-            document.addEventListener("DOMContentLoaded", initWatchPage);
-        } else {
-            initWatchPage();
-        }
-
-        function toggleFavQuick(btn, movie) {
-            toggleFavorite(movie);
-            btn.classList.toggle('active', isFavorite(movie.id));
-        }
-    </script>
-    <script src="app.js"></script>
-</body>
-</html>
+            updateJsonLdSchema
