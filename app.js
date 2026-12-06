@@ -251,7 +251,7 @@ function switchLanguage(lang) {
     } else if (!window.location.pathname.includes('watch.html')) {
         initApp();
     } else {
-        location.reload(); 
+        location.reload();
     }
 }
 
@@ -290,7 +290,7 @@ async function loadMovies() {
             throw new Error('فشل في تحميل ملف الأفلام');
         }
         movies = await response.json();
-        
+
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.get('view') === 'favorites') {
             renderFavoritesView();
@@ -308,7 +308,7 @@ async function loadMovies() {
 function createMovieCard(movie) {
     const card = document.createElement('div');
     card.className = 'movie-card';
-    
+
     const resolvedType = resolveWatchType(movie);
     const badgeType = resolvedType === 'short'
         ? (currentLang === 'fr' ? 'Court' : currentLang === 'en' ? 'Short' : 'قصير')
@@ -327,8 +327,7 @@ function createMovieCard(movie) {
         </div>
         <div class="movie-title">${movie.title}</div>
     `;
-    
-    // التعديل السليم هنا لضمان الانتقال لصفحة المشاهدة بالمعرف والنوع
+
     card.onclick = () => {
         window.location.href = `watch.html?id=${movie.id}&type=${resolvedType}`;
     };
@@ -347,21 +346,21 @@ function toggleFavQuickCard(btn, movie) {
 function renderRow(containerId, sectionName = null, genreName = null, typeFilter = null) {
     const container = document.getElementById(containerId);
     if (!container) return;
-    
+
     container.innerHTML = '';
     container.style.display = 'flex';
     container.style.gridTemplateColumns = '';
     container.style.gap = '15px';
     container.style.overflowX = 'auto';
-    
+
     let filteredMovies = movies.filter(item => !isShortDrama(item));
     if (sectionName) {
         filteredMovies = filteredMovies.filter(item => item.section === sectionName || (item.genres && item.genres.includes(sectionName)));
     } else if (genreName) {
         filteredMovies = filteredMovies.filter(item => item.genres && item.genres.includes(genreName));
     } else if (typeFilter) {
-        filteredMovies = filteredMovies.filter(item => 
-            item.type === typeFilter || 
+        filteredMovies = filteredMovies.filter(item =>
+            item.type === typeFilter ||
             (typeFilter === 'movie' && (item.section?.includes('أفلام') || item.section?.includes('فيلم'))) ||
             (typeFilter === 'tv' && (item.section?.includes('مسلسل') || item.section?.includes('مسلسلات')))
         );
@@ -383,7 +382,7 @@ function renderContinueWatching() {
     const history = JSON.parse(localStorage.getItem('youbcima_history') || '[]');
     let cwSection = document.getElementById('continueWatchingSection');
     const mainContainer = document.querySelector('.content-container');
-    
+
     if (history.length === 0) {
         if (cwSection) cwSection.style.display = 'none';
         return;
@@ -488,17 +487,17 @@ function renderFavoritesView() {
 // تشغيل الواجهة الرئيسية
 function initApp() {
     renderContinueWatching();
-    
+
     document.querySelectorAll('.row-section').forEach(sec => {
         if (sec.id !== 'favoritesViewSection') {
             sec.style.display = 'block';
         }
     });
 
-    renderRow('trendingRow');                  
-    renderRow('turkishSeriesRow', null, null, 'tv'); 
-    renderRow('arabicMoviesRow', null, null, 'movie'); 
-    renderRow('animeRow', 'أنمي');                
+    renderRow('trendingRow');
+    renderRow('turkishSeriesRow', null, null, 'tv');
+    renderRow('arabicMoviesRow', null, null, 'movie');
+    renderRow('animeRow', 'أنمي');
 
     const seriesSubBar = document.getElementById('seriesSubBar');
     const subCategoriesBar = document.getElementById('subCategoriesBar');
@@ -548,21 +547,21 @@ function setupCategoryFilter() {
             sectionLabel = siteTranslations[currentLang].cat_shorts;
         } else if (currentMain === 'movies') {
             filtered = movies.filter(item => !isShortDrama(item) && (
-                item.type === 'movie' || 
+                item.type === 'movie' ||
                 (item.section && (item.section.includes('أفلام') || item.section.includes('فيلم')))
             ));
             filtered = filtered.filter(item => !(item.section && item.section.includes('أنمي')));
             sectionLabel = siteTranslations[currentLang].cat_movies;
         } else if (currentMain === 'tv') {
             filtered = movies.filter(item => !isShortDrama(item) && (
-                item.type === 'tv' || 
+                item.type === 'tv' ||
                 (item.section && (item.section.includes('مسلسل') || item.section.includes('مسلسلات')))
             ));
             filtered = filtered.filter(item => !(item.section && item.section.includes('أنمي')));
             sectionLabel = siteTranslations[currentLang].cat_series;
         } else if (currentMain === 'أنمي') {
             filtered = movies.filter(item => !isShortDrama(item) && (
-                (item.section && (item.section.includes('أنمي') || item.section.includes('كرتون'))) || 
+                (item.section && (item.section.includes('أنمي') || item.section.includes('كرتون'))) ||
                 (item.genres && item.genres.some(g => g.includes('أنمي') || g.includes('كرتون')))
             ));
             sectionLabel = siteTranslations[currentLang].cat_anime;
@@ -717,8 +716,8 @@ function setupSearch() {
         if (seriesSubBar) seriesSubBar.style.display = 'none';
         if (subCategoriesBar) subCategoriesBar.style.display = 'none';
 
-        const matchedMovies = movies.filter(m => 
-            (m.title && m.title.toLowerCase().includes(query)) || 
+        const matchedMovies = movies.filter(m =>
+            (m.title && m.title.toLowerCase().includes(query)) ||
             (m.original_title && m.original_title.toLowerCase().includes(query)) ||
             (m.section && m.section.toLowerCase().includes(query))
         );
@@ -740,7 +739,7 @@ function setupSearch() {
             trendingRow.style.gridTemplateColumns = 'repeat(3, 1fr)';
             trendingRow.style.gap = '8px';
             trendingRow.innerHTML = '';
-            
+
             if (matchedMovies.length === 0) {
                 trendingRow.innerHTML = `<p style="color: #fff; padding: 20px; text-align: center; grid-column: span 3;">${siteTranslations[currentLang].no_search_match}</p>`;
                 return;
