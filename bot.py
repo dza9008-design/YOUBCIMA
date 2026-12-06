@@ -4,6 +4,7 @@ import json
 import re
 import time
 from urllib.parse import quote
+from xml.sax.saxutils import escape
 import requests
 
 API_KEY = "3fc9a599ce632eacdf94e9382a49da27"
@@ -377,7 +378,8 @@ def generate_sitemap(items, output_path="sitemap.xml"):
     today = datetime.date.today().isoformat()
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
+        '        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">',
         "  <url>",
         f"    <loc>{SITE_URL}/</loc>",
         f"    <lastmod>{today}</lastmod>",
@@ -401,21 +403,34 @@ def generate_sitemap(items, output_path="sitemap.xml"):
         seen_locs.add(loc)
 
         lastmod = item.get("date") or today
+        poster_url = (item.get("poster") or "").strip()
+        raw_title = (item.get("title") or "").strip()
+
         lines.extend([
             "  <url>",
             f"    <loc>{loc}</loc>",
             f"    <lastmod>{lastmod}</lastmod>",
             "    <changefreq>weekly</changefreq>",
             "    <priority>0.8</priority>",
-            "  </url>",
         ])
+
+        if poster_url.startswith(("http://", "https://")):
+            safe_poster = escape(poster_url)
+            lines.append("    <image:image>")
+            lines.append(f"      <image:loc>{safe_poster}</image:loc>")
+            if raw_title:
+                safe_title = escape(f"بوستر {raw_title} - YoubCima")
+                lines.append(f"      <image:title>{safe_title}</image:title>")
+            lines.append("    </image:image>")
+
+        lines.append("  </url>")
 
     lines.append("</urlset>")
 
     with open(output_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
-    print(f"🗺️ تم تحديث {output_path} بعدد {len(seen_locs)} رابط.")
+    print(f"🗺️ تم تحديث {output_path} بعدد {len(seen_locs)} رابط مع البوسترات.")
 
 
 def main():
