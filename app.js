@@ -38,7 +38,7 @@ const siteTranslations = {
         no_content: "لا توجد أعمال متاحة حالياً",
         no_match: "عذراً، لا توجد أعمال مطابقة للخيارات المحددة حالياً.",
         no_search_match: "عذراً، لم نجد أي عمل مطابق لبحثك.",
-        no_overview: "لا توجد قصة متاحةة",
+        no_overview: "لا توجد قصة متاحة",
         servers_label: "السيرفرات:",
         season_label: "الموسم:",
         episode_label: "الحلقة:",
@@ -205,8 +205,18 @@ function isShortDrama(item) {
 }
 
 function resolveWatchType(item) {
+    if (!item) return 'movie';
     if (isShortDrama(item)) return 'short';
     return item.type || (item.section && item.section.includes('مسلسل') ? 'tv' : 'movie');
+}
+
+function buildWatchUrl(item, extraParams = {}) {
+    const id = encodeURIComponent(item.id);
+    const type = encodeURIComponent(resolveWatchType(item));
+    let url = `watch.html?id=${id}&type=${type}`;
+    if (extraParams.season) url += `&s=${encodeURIComponent(extraParams.season)}`;
+    if (extraParams.episode) url += `&e=${encodeURIComponent(extraParams.episode)}`;
+    return url;
 }
 
 // دوال إدارة اللغات
@@ -222,7 +232,6 @@ function applyLanguage(lang) {
     document.documentElement.setAttribute('dir', t.dir);
     document.documentElement.setAttribute('lang', lang);
 
-    // تحديث كافة العناصر التي تحمل سمة data-i18n
     document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
         if (t[key]) {
@@ -236,28 +245,31 @@ function applyLanguage(lang) {
         }
     });
 
-    // تحديث حقول البحث (Placeholders)
     document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
         const key = el.getAttribute('data-i18n-placeholder');
         if (t[key]) el.placeholder = t[key];
     });
 }
 
-function switchLanguage(lang) {
-    applyLanguage(lang);
-    const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('view') === 'favorites') {
-        renderFavoritesView();
-    } else if (!window.location.pathname.includes('watch.html')) {
-        initApp();
-    } else {
-        location.reload();
-    }
+if (!window.location.pathname.includes('watch.html')) {
+    window.switchLanguage = function(lang) {
+        applyLanguage(lang);
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('view') === 'favorites') {
+            renderFavoritesView();
+        } else {
+            initApp();
+        }
+    };
 }
 
 // دوال إدارة المفضلة عبر LocalStorage
 function getFavorites() {
-    return JSON.parse(localStorage.getItem('youbcima_favorites') || '[]');
+    try {
+        return JSON.parse(localStorage.getItem('youbcima_favorites') || '[]');
+    } catch (e) {
+        return [];
+    }
 }
 
 function isFavorite(id) {
@@ -265,6 +277,7 @@ function isFavorite(id) {
 }
 
 function toggleFavorite(movie) {
+    if (!movie || movie.id === undefined || movie.id === null) return;
     let favs = getFavorites();
     const index = favs.findIndex(item => String(item.id) === String(movie.id));
     if (index > -1) {
@@ -272,8 +285,8 @@ function toggleFavorite(movie) {
     } else {
         favs.push({
             id: movie.id,
-            title: movie.title,
-            poster: movie.poster,
+            title: movie.title || '',
+            poster: movie.poster || '',
             type: resolveWatchType(movie),
             year: movie.year || '',
             rating: movie.rating || ''
@@ -282,14 +295,26 @@ function toggleFavorite(movie) {
     localStorage.setItem('youbcima_favorites', JSON.stringify(favs));
 }
 
+function styleFavButton(btn, active) {
+    btn.classList.toggle('active', active);
+    btn.style.color = active ? '#e50914' : '#fff';
+    btn.style.background = active ? 'rgba(229, 9, 20, 0.2)' : 'rgba(0, 0, 0, 0.7)';
+}
+
+function toggleFavQuickCard(btn, movie) {
+    toggleFavorite(movie);
+    styleFavButton(btn, isFavorite(movie.id));
+}
+
 // دالة لجلب الأفلام والمسلسلات من ملف movies.json المحلي
 async function loadMovies() {
     try {
-        const response = await fetch('movies.json');
+        const response = await fetch('movies.json', { cache: 'no-store' });
         if (!response.ok) {
             throw new Error('فشل في تحميل ملف الأفلام');
         }
-        movies = await response.json();
+        const data = await response.json();
+        movies = Array.isArray(data) ? data : [];
 
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.get('view') === 'favorites') {
@@ -304,42 +329,60 @@ async function loadMovies() {
     }
 }
 
-// دالة إنشاء كرت العمل مع زر المفضلة السريع على البوستر (مصححة)
-function createMovieCard(movie) {
+// دالة إنشاء كرت العمل بدون تضمين JSON داخل HTML
+function createMovieCard(movie, badgeOverride = null, extraParams = {}) {
     const card = document.createElement('div');
     card.className = 'movie-card';
 
     const resolvedType = resolveWatchType(movie);
-    const badgeType = resolvedType === 'short'
-        ? (currentLang === 'fr' ? 'Court' : currentLang === 'en' ? 'Short' : 'قصير')
-        : (movie.type === 'tv' ? (currentLang === 'fr' ? 'Série' : currentLang === 'en' ? 'Series' : 'مسلسل') : 'HD');
-    const favActive = isFavorite(movie.id) ? 'active' : '';
-    const favColor = favActive ? '#e50914' : '#fff';
-    const favBg = favActive ? 'rgba(229, 9, 20, 0.2)' : 'rgba(0, 0, 0, 0.7)';
+    const badgeType = badgeOverride || (
+        resolvedType === 'short'
+            ? (currentLang === 'fr' ? 'Court' : currentLang === 'en' ? 'Short' : 'قصير')
+            : (movie.type === 'tv' ? (currentLang === 'fr' ? 'Série' : currentLang === 'en' ? 'Series' : 'مسلسل') : 'HD')
+    );
+    const favActive = isFavorite(movie.id);
 
-    card.innerHTML = `
-        <div class="poster-wrapper" style="position: relative;">
-            <button class="poster-fav-btn ${favActive}" onclick="event.stopPropagation(); toggleFavQuickCard(this, ${JSON.stringify(movie).replace(/"/g, '&quot;')})" style="position: absolute; top: 8px; left: 8px; background: ${favBg}; border: none; color: ${favColor}; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 14px; transition: 0.2s; z-index: 5;">
-                <i class="fa-solid fa-heart"></i>
-            </button>
-            <img src="${movie.poster}" alt="${movie.title}" loading="lazy">
-            <span class="badge-hd">${badgeType}</span>
-        </div>
-        <div class="movie-title">${movie.title}</div>
-    `;
+    const posterWrapper = document.createElement('div');
+    posterWrapper.className = 'poster-wrapper';
+    posterWrapper.style.position = 'relative';
 
-    card.onclick = () => {
-        window.location.href = `watch.html?id=${movie.id}&type=${resolvedType}`;
-    };
+    const favBtn = document.createElement('button');
+    favBtn.type = 'button';
+    favBtn.className = `poster-fav-btn ${favActive ? 'active' : ''}`;
+    favBtn.style.cssText = 'position: absolute; top: 8px; left: 8px; width: 32px; height: 32px; border-radius: 50%; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 14px; transition: 0.2s; z-index: 5;';
+    favBtn.innerHTML = '<i class="fa-solid fa-heart"></i>';
+    styleFavButton(favBtn, favActive);
+    favBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleFavQuickCard(favBtn, movie);
+    });
+
+    const img = document.createElement('img');
+    img.src = movie.poster || '';
+    img.alt = movie.title || '';
+    img.loading = 'lazy';
+
+    const badge = document.createElement('span');
+    badge.className = 'badge-hd';
+    badge.textContent = badgeType;
+    if (extraParams.season || extraParams.episode) {
+        badge.style.background = '#e50914';
+    }
+
+    posterWrapper.append(favBtn, img, badge);
+
+    const titleDiv = document.createElement('div');
+    titleDiv.className = 'movie-title';
+    titleDiv.textContent = movie.title || '';
+
+    card.append(posterWrapper, titleDiv);
+
+    card.addEventListener('click', () => {
+        window.location.href = buildWatchUrl(movie, extraParams);
+    });
+
     return card;
-}
-
-function toggleFavQuickCard(btn, movie) {
-    toggleFavorite(movie);
-    const active = isFavorite(movie.id);
-    btn.classList.toggle('active', active);
-    btn.style.color = active ? '#e50914' : '#fff';
-    btn.style.background = active ? 'rgba(229, 9, 20, 0.2)' : 'rgba(0, 0, 0, 0.7)';
 }
 
 // دالة تعبئة الصفوف الأفقية بمحتوى الأفلام
@@ -372,18 +415,23 @@ function renderRow(containerId, sectionName = null, genreName = null, typeFilter
     }
 
     filteredMovies.forEach(movie => {
-        const card = createMovieCard(movie);
-        container.appendChild(card);
+        container.appendChild(createMovieCard(movie));
     });
 }
 
 // دالة عرض قسم "أكمل المشاهدة"
 function renderContinueWatching() {
-    const history = JSON.parse(localStorage.getItem('youbcima_history') || '[]');
+    let history = [];
+    try {
+        history = JSON.parse(localStorage.getItem('youbcima_history') || '[]');
+    } catch (e) {
+        history = [];
+    }
+
     let cwSection = document.getElementById('continueWatchingSection');
     const mainContainer = document.querySelector('.content-container');
 
-    if (history.length === 0) {
+    if (!Array.isArray(history) || history.length === 0) {
         if (cwSection) cwSection.style.display = 'none';
         return;
     }
@@ -416,32 +464,10 @@ function renderContinueWatching() {
     row.innerHTML = '';
 
     history.forEach(item => {
-        const card = document.createElement('div');
-        card.className = 'movie-card';
-        const badgeText = item.type === 'tv' || item.type === 'short' ? `م${item.season || 1} ح${item.episode || 1}` : 'HD';
-        const favActive = isFavorite(item.id) ? 'active' : '';
-        const favColor = favActive ? '#e50914' : '#fff';
-        const favBg = favActive ? 'rgba(229, 9, 20, 0.2)' : 'rgba(0, 0, 0, 0.7)';
-
-        card.innerHTML = `
-            <div class="poster-wrapper" style="position: relative;">
-                <button class="poster-fav-btn ${favActive}" onclick="event.stopPropagation(); toggleFavQuickCard(this, ${JSON.stringify(item).replace(/"/g, '&quot;')})" style="position: absolute; top: 8px; left: 8px; background: ${favBg}; border: none; color: ${favColor}; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 14px; z-index: 5;">
-                    <i class="fa-solid fa-heart"></i>
-                </button>
-                <img src="${item.poster}" alt="${item.title}" loading="lazy">
-                <span class="badge-hd" style="background: #e50914;">${badgeText}</span>
-            </div>
-            <div class="movie-title">${item.title}</div>
-        `;
-
-        card.onclick = () => {
-            if (item.type === 'tv' || item.type === 'short') {
-                window.location.href = `watch.html?id=${item.id}&type=${item.type}&s=${item.season || 1}&e=${item.episode || 1}`;
-            } else {
-                window.location.href = `watch.html?id=${item.id}&type=movie`;
-            }
-        };
-        row.appendChild(card);
+        const isEpisodeBased = item.type === 'tv' || item.type === 'short';
+        const badgeText = isEpisodeBased ? `م${item.season || 1} ح${item.episode || 1}` : 'HD';
+        const extra = isEpisodeBased ? { season: item.season || 1, episode: item.episode || 1 } : {};
+        row.appendChild(createMovieCard(item, badgeText, extra));
     });
 }
 
@@ -470,6 +496,7 @@ function renderFavoritesView() {
     }
 
     const grid = document.getElementById('favoritesGrid');
+    if (!grid) return;
     const favorites = getFavorites();
     grid.innerHTML = '';
 
@@ -479,8 +506,7 @@ function renderFavoritesView() {
     }
 
     favorites.forEach(movie => {
-        const card = createMovieCard(movie);
-        grid.appendChild(card);
+        grid.appendChild(createMovieCard(movie));
     });
 }
 
@@ -510,12 +536,12 @@ function initApp() {
 
     if (movies.length > 0) {
         const featured = movies[0];
-        if (heroTitle) heroTitle.textContent = featured.title;
+        if (heroTitle) heroTitle.textContent = featured.title || '';
         if (heroDesc) heroDesc.textContent = featured.overview || siteTranslations[currentLang].no_overview;
 
         if (heroPlayBtn) {
             heroPlayBtn.onclick = () => {
-                window.location.href = `watch.html?id=${featured.id}&type=${resolveWatchType(featured)}`;
+                window.location.href = buildWatchUrl(featured);
             };
         }
     }
@@ -612,8 +638,7 @@ function setupCategoryFilter() {
             }
 
             filtered.forEach(movie => {
-                const card = createMovieCard(movie);
-                trendingRow.appendChild(card);
+                trendingRow.appendChild(createMovieCard(movie));
             });
         }
     }
@@ -745,8 +770,7 @@ function setupSearch() {
                 return;
             }
             matchedMovies.forEach(movie => {
-                const card = createMovieCard(movie);
-                trendingRow.appendChild(card);
+                trendingRow.appendChild(createMovieCard(movie));
             });
         }
     }
@@ -758,7 +782,7 @@ function setupSearch() {
 document.addEventListener('DOMContentLoaded', () => {
     let savedLang = localStorage.getItem('user_lang');
     if (!savedLang) {
-        let phoneLang = navigator.language || navigator.userLanguage;
+        let phoneLang = navigator.language || navigator.userLanguage || 'ar';
         if (phoneLang.startsWith('ar')) {
             savedLang = 'ar-dz';
         } else if (phoneLang.startsWith('fr')) {
